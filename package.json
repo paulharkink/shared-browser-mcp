@@ -1,9 +1,11 @@
 {
   "name": "shared-browser-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "license": "MIT",
-  "scripts": {"test": "python3 -m unittest discover -s test -p test_lent_guard.py && python3 test/test_service.py"},
+  "scripts": {
+    "test": "python3 -m unittest discover -s test -p test_lent_guard.py && python3 test/test_service.py"
+  },
   "dependencies": {
     "@opencode/browse": "0.5.1",
     "supergateway": "4.5.0"
