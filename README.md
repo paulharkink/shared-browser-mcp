@@ -13,11 +13,11 @@ This is an independent integration built on `@opencode/browse` and Supergateway.
 
 This is a **practical guardrail**, not a sandbox or a defense against an agent that can change the gateway, credentials, deployment, or browser extension. An allowed page can itself navigate, make network requests, or open a popup. Do not lend sensitive pages to agents you do not trust.
 
-The Browse relay's extension connection uses unencrypted WebSocket traffic. Restrict its port to a trusted private network such as a Tailscale tailnet; do not expose it directly to the internet. The MCP endpoint uses TLS and bearer tokens. Keep tokens secret and make clients verify the certificate and hostname. The `/healthz` endpoint is unauthenticated and should be network-restricted too.
+The Browse relay's extension connection uses unencrypted WebSocket traffic. Keep it on the local machine or restrict its port to a trusted private network; do not expose it directly to the internet. Tailscale is one optional way to provide a private network, not a dependency of this project. The MCP endpoint uses TLS and bearer tokens. Keep tokens secret and make clients verify the certificate and hostname. The `/healthz` endpoint is unauthenticated and should be network-restricted too.
 
 ## Run with Docker
 
-The example exposes MCP only on the local host and the relay only on a host's Tailscale address. It assumes Docker is already installed, the host is connected to Tailscale, and the browser machine can reach that tailnet address. Use another private network if appropriate, with equivalent access controls.
+This example binds the MCP gateway and Browse relay to localhost. It requires Docker and a browser running on the same host; no VPN or Tailscale installation is required. For a browser on another machine, see the remote connection note below.
 
 1. Build the image and prepare local directories:
 
@@ -40,14 +40,12 @@ The example exposes MCP only on the local host and the relay only on a host's Ta
    printf 'true\n' > config/enabled/agent-b
    ```
 
-3. Set `TAILSCALE_IP` to the host's Tailscale IPv4 address, then run the service. State must persist across restarts to retain the Browse pairing. Running with your local UID lets the container read the private bind-mounted files without making them world-readable.
+3. Run the service. State must persist across restarts to retain the Browse pairing. Running with your local UID lets the container read the private bind-mounted files without making them world-readable.
 
    ```sh
-   TAILSCALE_IP="$(tailscale ip -4)"
-   : "${TAILSCALE_IP:?Set TAILSCALE_IP to the private Tailscale IPv4 address}"
    docker run -d --name shared-browser-mcp \
      --user "$(id -u):$(id -g)" \
-     -p 127.0.0.1:8443:8443 -p "$TAILSCALE_IP:19988:19988" \
+     -p 127.0.0.1:8443:8443 -p 127.0.0.1:19988:19988 \
      -e SHARED_BROWSER_AGENTS=agent-a,agent-b \
      --mount "type=bind,src=$PWD/config/tls,dst=/run/shared-browser/tls,readonly" \
      --mount "type=bind,src=$PWD/config/credentials,dst=/run/shared-browser/credentials,readonly" \
@@ -62,7 +60,9 @@ The example exposes MCP only on the local host and the relay only on a host's Ta
    docker exec shared-browser-mcp /opt/shared-browser/node_modules/.bin/browse pair --wait-seconds 120
    ```
 
-   In the Browse extension, connect to the host's Tailscale address on port `19988` with the displayed one-time code. Explicitly lend the tabs you want agents to use. Pairing codes are sensitive; do not publish them.
+   In the Browse extension, connect to `127.0.0.1:19988` with the displayed one-time code. Explicitly lend the tabs you want agents to use. Pairing codes are sensitive; do not publish them.
+
+   For a browser on a different machine, bind port `19988` to an address on a trusted private network that the browser can reach, and enter that address in the extension. A VPN, a private LAN with appropriate controls, or a separately managed Tailscale service are possible deployment choices; the relay itself is unencrypted.
 
 5. Configure each MCP client for Streamable HTTP at `https://localhost:8443/mcp`. Set its `Authorization` header to `Bearer ` followed by that agent's token, and configure it to trust `config/tls/tls.crt` while verifying `localhost`. Client configuration differs by application. Treat any configuration containing the token as a secret.
 
@@ -101,6 +101,14 @@ npm test
 ```
 
 The tests exercise the TLS proxy with a simulated upstream and run a smoke test with the actual Browse relay and MCP bridge. They check authentication, certificate verification, tab filtering and revocation without controlling a real browser. A real extension pairing and live browser operation are separate manual integration checks.
+
+## CI and releases
+
+GitHub Actions runs the unit and integration smoke tests, builds the container, and smoke-tests the built image. For pull requests from this repository it also publishes the independently smoke-tested image to GHCR as `candidate-pr-<number>-<head-sha>`; forked pull requests never receive package-write access. Candidate tags are for testing and must not be treated as releases.
+
+A push of a `vMAJOR.MINOR.PATCH` tag triggers a fresh build and smoke test, publishes `ghcr.io/paulharkink/shared-browser-mcp:<tag>`, and creates a GitHub Release containing its immutable image digest. Pin deployments by that digest. The GitHub Actions token provides package-write and release permissions only to the publishing jobs.
+
+GitHub makes a newly created container package **private by default**, even for a public repository. A package administrator must change its visibility to public before unauthenticated users or clusters can pull it. Publishing a tag does not automatically make the package public. See [GitHub's package visibility documentation](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).
 
 ## License
 
