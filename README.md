@@ -104,11 +104,15 @@ The tests exercise the TLS proxy with a simulated upstream and run a smoke test 
 
 ## CI and releases
 
-GitHub Actions runs the unit and integration smoke tests, builds the container, and smoke-tests the built image. For pull requests from this repository it also publishes the independently smoke-tested image to GHCR as `candidate-pr-<number>-<head-sha>`; forked pull requests never receive package-write access. Candidate tags are for testing and must not be treated as releases.
+GitHub Actions runs the unit and integration smoke tests, builds the container, and smoke-tests the built image. For pull requests from this repository it also publishes the independently smoke-tested image to GHCR as `candidate-pr-<number>-<head-sha>`; forked and Dependabot pull requests do not publish candidates or need package-write access. Candidate tags are for testing and must not be treated as releases.
 
 A push of a `vMAJOR.MINOR.PATCH` tag triggers a fresh build and smoke test, publishes `ghcr.io/paulharkink/shared-browser-mcp:<tag>`, and creates a GitHub Release containing its immutable image digest. Pin deployments by that digest. The GitHub Actions token provides package-write and release permissions only to the publishing jobs.
 
 GitHub makes a newly created container package **private by default**, even for a public repository. A package administrator must change its visibility to public before unauthenticated users or clusters can pull it. Publishing a tag does not automatically make the package public. See [GitHub's package visibility documentation](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).
+
+## Dependency updates
+
+GitHub Dependabot checks npm dependencies, the Docker base image and GitHub Actions weekly and opens separate pull requests for updates. Pull requests run the normal tests and container smoke test; they are not merged or released automatically. In particular, review Browse upgrades and verify the extension and lent-tab behavior against a real browser before releasing them.
 
 ## License
 
